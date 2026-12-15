@@ -1,3 +1,18 @@
+## [5.0.0](https://github.com/marslo/cr-manager/compare/v4.1.2...v5.0.0) (2026-12-15)
+
+### ⚠ BREAKING CHANGE
+
+* **hooks:** the `cr-manager-dockerfile` hook is removed; drop its entry, `cr-manager` now also processes Dockerfile / Containerfile names ( add a second `cr-manager` entry with `--filetype dockerfile` for other names )
+
+### Code Refactoring
+
+* **hooks**: match Dockerfile names in the `cr-manager` hook (#44)
+  - match `Dockerfile` / `Containerfile` names in the default `files` of `cr-manager`
+  - drop the `cr-manager-dockerfile` hook; other names use a second `cr-manager` entry with `--filetype dockerfile`
+  - document directory-scoped Dockerfile entries with `files` examples and pitfalls
+  - refresh the `repo` and `local` recipes with the full `files` and a `.min.*` `exclude`
+  - tidy the README ( `[dD]ockerfile` suffix notation, install one-liner, rust / js / html screenshots )
+
 ## [4.1.2](https://github.com/marslo/cr-manager/compare/v4.1.1...v4.1.2) (2026-11-25)
 
 ### CI/CD
