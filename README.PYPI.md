@@ -65,7 +65,7 @@ A tool to automatically **add**, **update**, or **delete** multi-format copyrigh
 # Licensed under MIT         #
 # ========================== #</code></pre></td>
       <td valign="middle"><code>python</code><br><code>shell</code><br><code>bash</code><br><code>sh</code><br><code>dockerfile</code><br><code>containerfile</code></td>
-      <td valign="middle"><code>.py</code><br><code>.sh</code><br><code>.dockerfile</code><br><code>.containerfile</code><br><code>Dockerfile*</code></td>
+      <td valign="middle"><code>.py</code><br><code>.sh</code><br><code>.[dD]ockerfile</code><br><code>.[cC]ontainerfile</code><br><code>[dD]ockerfile*</code></td>
   </tr>
   <tr>
       <td valign="middle"><pre><code>/**
@@ -198,9 +198,9 @@ cr-manager --delete --debug /path/to/file
 
 > - check [Running as CLI tool](https://github.com/marslo/cr-manager?tab=readme-ov-file#running-as-cli-tool)
 
-|                    FILETYPE                   |           SUFFIXES          |
-|:---------------------------------------------:|:---------------------------:|
-| `python`, `shell`, `bash`, `sh`, `dockerfile`, `containerfile` | `.py`, `.sh`, `.dockerfile`, `.containerfile`, `Dockerfile*` / `*.Dockerfile` / `Containerfile*` ( case-insensitive ) |
+|                            FILETYPE                            |                                                     SUFFIXES                                                    |
+| :------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------: |
+| `python`, `shell`, `bash`, `sh`, `dockerfile`, `containerfile` | `.py`, `.sh`, `.[dD]ockerfile`, `.[cC]ontainerfile`, `[dD]ockerfile*` / `*.[dD]ockerfile` / `[cC]ontainerfile*` |
 
 ```bash
 # ============================================================================ #
@@ -383,7 +383,10 @@ repos:
     hooks:
       - id: cr-manager
         args: ["--update", "--copyright", "path/to/COPYRIGHT"]
-        files: ^(jenkinsfile/|.*\.(groovy|py|sh)$)
+        # files: replaces the hook default ( here: also the top-level `jenkinsfile/` dir ); keep the Dockerfile name pattern when overriding
+        files: '^(jenkinsfile/|.*\.(sh|bash|py|gradle|groovy|java|c|cpp|cxx|h|hpp|hxx|rs|css|js|mjs|cjs|html|htm|xhtml)$|(.*/)?([^/]+\.)?(?i:dockerfile|containerfile)(\.[^/]+)?$)'
+        # exclude: replaces the hook default ( `.min.css` / `.min.js` only ); also skips `.min.mjs` / `.min.cjs`
+        exclude: '(?i)\.min\.(css|js|mjs|cjs)$'
 ```
 
 ```yaml
@@ -398,7 +401,9 @@ repos:
         additional_dependencies: ["cr-manager==4.1.2"]
         entry: cr-manager
         args: ["--update", "--copyright", "COPYRIGHT"]
-        files: ^(jenkinsfile/|.*\.(groovy|py|sh)$)
+        # a local hook has no default `files` / `exclude`: list the file types to handle ( the Dockerfile name pattern is the last alternative ) and skip the minified files
+        files: '^(jenkinsfile/|.*\.(sh|bash|py|gradle|groovy|java|c|cpp|cxx|h|hpp|hxx|rs|css|js|mjs|cjs|html|htm|xhtml)$|(.*/)?([^/]+\.)?(?i:dockerfile|containerfile)(\.[^/]+)?$)'
+        exclude: '(?i)\.min\.(css|js|mjs|cjs)$'
         require_serial: true
 ```
 
@@ -418,17 +423,28 @@ repos:
 ```
 
 ```yaml
-# Dockerfile / Containerfile ( case-insensitive name part: Dockerfile, Dockerfile.dev, app.Dockerfile, build.dockerfile )
-# other names: override `files`; keep `--filetype dockerfile` when overriding `args`
+# Dockerfile / Containerfile ( case-insensitive name part: Dockerfile, Dockerfile.dev, app.Dockerfile, build.dockerfile ) are matched by the `cr-manager` hook and auto-detected from the name
+# other names ( e.g. the files without a suffix under `foo/bar/` are Dockerfiles ): add a second `cr-manager` entry with `files` and `--filetype dockerfile`
 ---
 repos:
   - repo: https://github.com/marslo/cr-manager
     rev: v4.1.2
     hooks:
-      - id: cr-manager-dockerfile
+      - id: cr-manager
+        args: ["--update", "--copyright", "COPYRIGHT"]
+      - id: cr-manager
+        name: cr-manager (dockerfile)
         args: ["--update", "--filetype", "dockerfile", "--copyright", "COPYRIGHT"]
-        # files: ^docker/images/
+        # regex against the path from the repository root; files without a suffix anywhere below the top-level `foo/bar/`
+        files: ^foo/bar/(.*/)?[^/.]+$
+        # other scopes:
+        #   ^foo/bar/[^/.]+$              files without a suffix directly in the top-level foo/bar/
+        #   ^(.*/)?foo/bar/(.*/)?[^/.]+$  the same, with foo/bar/ at any depth
+        #   ^foo/bar/                     every file below the top-level foo/bar/ ( see the warning )
 ```
+
+> **WARNING:**
+> `--filetype dockerfile` is forced on **every** file the second entry matches. With `files: ^foo/bar/`, a `foo/bar/x.js` would get a `#`-style Dockerfile header on top of its own header. Scope `files` to the Dockerfiles only ( e.g. extension-less names ), or add an `exclude` for the other files in that directory. Every extension-less file there is treated as a Dockerfile, e.g. a `Makefile` or `LICENSE` also gets the header; `exclude` those by name.
 
 
 # Help Message
