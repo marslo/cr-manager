@@ -65,7 +65,7 @@ A tool to automatically **add**, **update**, or **delete** multi-format copyrigh
 # Licensed under MIT         #
 # ========================== #</code></pre></td>
       <td valign="middle"><code>python</code><br><code>shell</code><br><code>bash</code><br><code>sh</code><br><code>dockerfile</code><br><code>containerfile</code></td>
-      <td valign="middle"><code>.py</code><br><code>.sh</code><br><code>.dockerfile</code><br><code>.containerfile</code><br><code>Dockerfile*</code></td>
+      <td valign="middle"><code>.py</code><br><code>.sh</code><br><code>.[dD]ockerfile</code><br><code>.[cC]ontainerfile</code><br><code>[dD]ockerfile*</code></td>
       <td valign="middle" width="600"><img src="assets/ft-py.png" alt="python screenshot"></td>
   </tr>
   <tr>
@@ -143,8 +143,7 @@ A tool to automatically **add**, **update**, or **delete** multi-format copyrigh
   <summary><b>how to install pipx ...</b></summary>
 
   ```bash
-  python3 -m pip install pipx
-  python3 -m pipx ensurepath
+  python3 -m pip install pipx && python3 -m pipx ensurepath
   ```
   </details>
 
@@ -223,7 +222,7 @@ cr-manager --completion | sudo tee /etc/bash_completion.d/cr-manager
 # uninstall
 test -f ~/.bash_completion.d/cr-manager   && rm -rf ~/.bash_completion.d/cr-manager
 test -f /etc/bash_completion.d/cr-manager && sudo rm -rf /etc/bash_completion.d/cr-manager
-[[ 'Darwin' = "$(uname -s)" ]] && test -f "$(brew --prefix)/etc/bash_completion.d/cr-manager" && rm -rf "$(brew --prefix)/etc/bash_completion.d/cr-manager"
+test 'Darwin' = "$(uname -s)" && test -f "$(brew --prefix)/etc/bash_completion.d/cr-manager" && rm -rf "$(brew --prefix)/etc/bash_completion.d/cr-manager"
 ```
 
 ## Install as pre-commit Hook
@@ -237,7 +236,10 @@ repos:
     hooks:
       - id: cr-manager
         args: ["--update", "--copyright", "path/to/COPYRIGHT"]
-        files: ^(jenkinsfile/|.*\.(groovy|py|sh)$)
+        # files: replaces the hook default ( here: also the top-level `jenkinsfile/` dir ); keep the Dockerfile name pattern when overriding
+        files: '^(jenkinsfile/|.*\.(sh|bash|py|gradle|groovy|java|c|cpp|cxx|h|hpp|hxx|rs|css|js|mjs|cjs|html|htm|xhtml)$|(.*/)?([^/]+\.)?(?i:dockerfile|containerfile)(\.[^/]+)?$)'
+        # exclude: replaces the hook default ( `.min.css` / `.min.js` only ); also skips `.min.mjs` / `.min.cjs`
+        exclude: '(?i)\.min\.(css|js|mjs|cjs)$'
 ```
 
 ```yaml
@@ -252,16 +254,16 @@ repos:
         additional_dependencies: ["cr-manager==4.1.2"]
         entry: cr-manager
         args: ["--update", "--copyright", "COPYRIGHT"]
-        files: ^(jenkinsfile/|.*\.(groovy|py|sh)$)
+        # a local hook has no default `files` / `exclude`: list the file types to handle ( the Dockerfile name pattern is the last alternative ) and skip the minified files
+        files: '^(jenkinsfile/|.*\.(sh|bash|py|gradle|groovy|java|c|cpp|cxx|h|hpp|hxx|rs|css|js|mjs|cjs|html|htm|xhtml)$|(.*/)?([^/]+\.)?(?i:dockerfile|containerfile)(\.[^/]+)?$)'
+        exclude: '(?i)\.min\.(css|js|mjs|cjs)$'
         require_serial: true
 ```
 
 > [!IMPORTANT]
-> `require_serial: true` is **required for the `local` repo recipe** so pre-commit passes all matched files to a single `cr-manager` invocation.
->
-> Without it, pre-commit splits the file list across multiple concurrent processes (one per CPU core), and each process only sees its own subset — so the progress counter restarts per batch (e.g. `1/4 … 4/4` twice instead of `1/8 … 8/8`).
->
-> The `repo:`-based recipes above inherit `require_serial: true` automatically from the hook definition in [`.pre-commit-hooks.yaml`](./.pre-commit-hooks.yaml), so you only need to set it explicitly for `local` hooks.
+> - `require_serial: true` is **required for the `local` repo recipe** so pre-commit passes all matched files to a single `cr-manager` invocation.
+> - Without it, pre-commit splits the file list across multiple concurrent processes (one per CPU core), and each process only sees its own subset — so the progress counter restarts per batch (e.g. `1/4 … 4/4` twice instead of `1/8 … 8/8`).
+> - The `repo:`-based recipes above inherit `require_serial: true` automatically from the hook definition in [`.pre-commit-hooks.yaml`](./.pre-commit-hooks.yaml), so you only need to set it explicitly for `local` hooks.
 
 <details>
 <summary>if <code>COPYRIGHT</code> file can be found in the root directory of this repository</summary>
@@ -295,11 +297,11 @@ repos:
 ```
 </details>
 
-<details>
-<summary>Dockerfile / Containerfile - <b>cr-manager-dockerfile</b> hook</summary>
+### Dockerfile / Containerfile
 
-- matches `Dockerfile` / `Containerfile` as a dot-separated name part, case-insensitive: `Dockerfile`, `Dockerfile.dev`, `app.Dockerfile`, `build.dockerfile`
-- other names: override `files`; keep `--filetype dockerfile` when overriding `args`
+- the `cr-manager` hook matches `Dockerfile` / `Containerfile` as a dot-separated name part, case-insensitive: `Dockerfile`, `Dockerfile.dev`, `app.Dockerfile`, `build.dockerfile`; the filetype is auto-detected from the name
+- other names ( e.g. the files without a suffix under `foo/bar/` are Dockerfiles ): add a second `cr-manager` entry with `files` set to where they live, `--filetype dockerfile` and a `name` that tells it apart from the first entry in the pre-commit output
+- when overriding `files` on the first entry, keep the Dockerfile name pattern in it
 
 ```yaml
 ---
@@ -309,11 +311,30 @@ repos:
     hooks:
       - id: cr-manager
         args: ["--update", "--copyright", "COPYRIGHT"]
-      - id: cr-manager-dockerfile
+      # optional: the files without a suffix under `foo/bar/` are Dockerfiles, whatever their names
+      - id: cr-manager
+        name: cr-manager (dockerfile)
         args: ["--update", "--filetype", "dockerfile", "--copyright", "COPYRIGHT"]
-        # files: ^docker/images/          # optional: Dockerfiles with arbitrary names
+        files: ^foo/bar/(.*/)?[^/.]+$
 ```
-</details>
+
+`files` of the second entry is a regex matched against the path from the repository root:
+
+| FILES                          | MATCHES                                                               | EXAMPLE                                                                                     |
+| ------------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `^foo/bar/[^/.]+$`             | extension-less files directly in the top-level `foo/bar/`             | ✅ `foo/bar/base`<br>❌ `foo/bar/sub/svc`, `a/foo/bar/base`, `foo/bar/run.sh`               |
+| `^foo/bar/(.*/)?[^/.]+$`       | extension-less files anywhere below the top-level `foo/bar/`          | ✅ `foo/bar/base`, `foo/bar/sub/svc`<br>❌ `a/foo/bar/base`, `foo/bar/run.sh`               |
+| `^(.*/)?foo/bar/(.*/)?[^/.]+$` | the same, with `foo/bar/` at any depth                                | ✅ `foo/bar/base`, `a/foo/bar/sub/svc`<br>❌ `foo/barn/base`, `foo/bar/run.sh`              |
+| `^foo/bar/`                    | **every** file below the top-level `foo/bar/` - see the warning below | ✅ `foo/bar/base`, `foo/bar/run.sh`, `foo/bar/x.js`<br>❌ `a/foo/bar/base`, `foo/barn/base` |
+
+> [!WARNING]
+> - `--filetype dockerfile` is forced on **every** file the second entry matches.
+> - With `files: ^foo/bar/`, a `foo/bar/x.js` would get a `#`-style Dockerfile header on top of its own `/*! ... */` header.
+> - Scope `files` to the Dockerfiles only ( e.g. extension-less names as above ), or add an `exclude` for the other files in that directory.
+> - Every extension-less file in that directory is treated as a Dockerfile, e.g. a `Makefile` or `LICENSE` next to them also gets the header; `exclude` those by name.
+
+> [!NOTE]
+> A file matched by both entries ( e.g. `foo/bar/Dockerfile` ) is processed twice with the same result: the header is not duplicated.
 
 ## Install as Local Package
 
@@ -357,9 +378,9 @@ pipx install --editable [--force] .
 > [!TIP]
 > - check [Running as CLI tool](#running-as-cli-tool) first to install necessary dependencies via `poetry install`.
 
-|                    FILETYPE                   |           SUFFIXES          |
-|:---------------------------------------------:|:---------------------------:|
-| `python`, `shell`, `bash`, `sh`, `dockerfile`, `containerfile` | `.py`, `.sh`, `.dockerfile`, `.containerfile`, `Dockerfile*` / `*.Dockerfile` / `Containerfile*` ( case-insensitive ) |
+|                            FILETYPE                            |                                                     SUFFIXES                                                    |
+| :------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------: |
+| `python`, `shell`, `bash`, `sh`, `dockerfile`, `containerfile` | `.py`, `.sh`, `.[dD]ockerfile`, `.[cC]ontainerfile`, `[dD]ockerfile*` / `*.[dD]ockerfile` / `[cC]ontainerfile*` |
 
 ```bash
 # ============================================================================ #
@@ -460,6 +481,8 @@ cr-manager --filetype cpp
 cr-manager --filetype rust
 ```
 
+![rust](./assets/ft-rs.png)
+
 ---
 
 |      FILETYPE                   |              SUFFIXES              |
@@ -478,6 +501,8 @@ cr-manager --filetype rust
 ```bash
 cr-manager --filetype css
 ```
+
+![js/css](./assets/ft-js.png)
 
 ---
 
@@ -500,6 +525,8 @@ cr-manager --filetype css
 ```bash
 cr-manager --filetype html
 ```
+
+![html](./assets/ft-html.png)
 
 ---
 
